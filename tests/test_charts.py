@@ -14,8 +14,8 @@ class RenderChartQueueTests(unittest.TestCase):
     def test_renders_daily_monthly_and_quarterly_moving_averages(
         self, mock_streamlit, mock_download, _mock_save_chat
     ):
-        dates = pd.date_range("2026-01-01", periods=70)
-        prices = pd.Series(range(1, 71), index=dates, dtype=float)
+        dates = pd.date_range("2025-01-01", periods=300)
+        prices = pd.Series(range(1, 301), index=dates, dtype=float)
         prices.iloc[35] = float("nan")
         history = pd.DataFrame(
             {
@@ -36,15 +36,21 @@ class RenderChartQueueTests(unittest.TestCase):
         charts.render_chart_queue("session-id")
 
         figure = mock_streamlit.plotly_chart.call_args.args[0]
+        mock_download.assert_called_once_with(
+            "2330.TW", period="1y", progress=False
+        )
+        self.assertEqual(
+            pd.Timestamp(figure.layout.xaxis.range[0]),
+            dates[-1] - pd.DateOffset(months=6),
+        )
         self.assertEqual(
             [trace.name for trace in figure.data],
             ["2330.TW", "5 日線", "10 日線", "月線", "季線"],
         )
         last_averages = [trace.y[-1] for trace in figure.data[1:]]
-        self.assertEqual(last_averages[:3], [68.0, 65.5, 60.5])
-        self.assertAlmostEqual(last_averages[3], 40.0666666667)
+        self.assertEqual(last_averages, [298.0, 295.5, 290.5, 270.5])
         for trace, window in zip(figure.data[1:], (5, 10, 20, 60)):
-            self.assertEqual(len(trace.x), 69)
+            self.assertEqual(len(trace.x), 299)
             self.assertFalse(pd.isna(trace.y[window - 1 :]).any())
         self.assertTrue(figure.layout.showlegend)
         self.assertEqual(figure.layout.legend.orientation, "h")
