@@ -39,10 +39,10 @@ def render_saved_chart(chart_json: str):
         if isinstance(parsed_json, list):
             for chart in parsed_json:
                 fig = pio.from_json(chart)
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch", alt="股票 K 線圖")
         else:
             fig = pio.from_json(chart_json)
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, width="stretch", alt="股票 K 線圖")
     except Exception:
         st.error("圖表還原失敗")
 
@@ -68,6 +68,7 @@ def render_chart_queue(session_id: str, message_content: str = None):
                 df = yf.download(chart_symbol, period=chart_period, progress=False)
 
             if not df.empty:
+                close_prices = df["Close"].squeeze()
                 fig = go.Figure(
                     data=[
                         go.Candlestick(
@@ -75,11 +76,27 @@ def render_chart_queue(session_id: str, message_content: str = None):
                             open=df["Open"].squeeze(),
                             high=df["High"].squeeze(),
                             low=df["Low"].squeeze(),
-                            close=df["Close"].squeeze(),
+                            close=close_prices,
                             name=chart_symbol,
                         )
                     ]
                 )
+
+                moving_averages = (
+                    (5, "5 日線"),
+                    (10, "10 日線"),
+                    (20, "月線"),
+                    (60, "季線"),
+                )
+                for window, label in moving_averages:
+                    fig.add_trace(
+                        go.Scatter(
+                            x=df.index,
+                            y=close_prices.rolling(window=window).mean(),
+                            mode="lines",
+                            name=label,
+                        )
+                    )
 
                 fig.update_layout(
                     xaxis_rangeslider_visible=False,
@@ -87,7 +104,7 @@ def render_chart_queue(session_id: str, message_content: str = None):
                     margin=dict(l=20, r=20, t=20, b=20),
                     height=500,
                 )
-                st.plotly_chart(fig, use_container_width=True)
+                st.plotly_chart(fig, width="stretch", alt=f"{chart_symbol} K 線與均線圖")
                 saved_chart_jsons.append(fig.to_json())
             else:
                 st.warning(f"無法獲取 {chart_symbol} 在 {chart_period} 期間的歷史資料。")
