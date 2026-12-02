@@ -16,6 +16,7 @@ class RenderChartQueueTests(unittest.TestCase):
     ):
         dates = pd.date_range("2026-01-01", periods=70)
         prices = pd.Series(range(1, 71), index=dates, dtype=float)
+        prices.iloc[35] = float("nan")
         history = pd.DataFrame(
             {
                 "Open": prices,
@@ -39,10 +40,12 @@ class RenderChartQueueTests(unittest.TestCase):
             [trace.name for trace in figure.data],
             ["2330.TW", "5 日線", "10 日線", "月線", "季線"],
         )
-        self.assertEqual(
-            [trace.y[-1] for trace in figure.data[1:]],
-            [68.0, 65.5, 60.5, 40.5],
-        )
+        last_averages = [trace.y[-1] for trace in figure.data[1:]]
+        self.assertEqual(last_averages[:3], [68.0, 65.5, 60.5])
+        self.assertAlmostEqual(last_averages[3], 40.0666666667)
+        for trace, window in zip(figure.data[1:], (5, 10, 20, 60)):
+            self.assertEqual(len(trace.x), 69)
+            self.assertFalse(pd.isna(trace.y[window - 1 :]).any())
         self.assertTrue(figure.layout.showlegend)
         self.assertEqual(figure.layout.legend.orientation, "h")
 

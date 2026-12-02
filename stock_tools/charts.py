@@ -10,14 +10,23 @@ from stock_tools.chat_history import save_chat_message
 from stock_tools.common import normalize_symbol
 
 
-def _add_moving_averages(fig):
+def _add_moving_averages(fig, close_prices=None):
     candlestick = next(
         (trace for trace in fig.data if isinstance(trace, go.Candlestick)), None
     )
     if candlestick is None:
         return
 
-    close_prices = pd.to_numeric(pd.Series(candlestick.close), errors="coerce")
+    if close_prices is None:
+        close_prices = candlestick.close
+    close_prices = pd.to_numeric(pd.Series(close_prices), errors="coerce").reset_index(
+        drop=True
+    )
+    x_values = pd.Series(candlestick.x)
+    valid_prices = close_prices.notna() & x_values.notna()
+    close_prices = close_prices[valid_prices].reset_index(drop=True)
+    x_values = x_values[valid_prices].tolist()
+
     moving_averages = (
         (5, "5 日線", "#FFD166"),
         (10, "10 日線", "#06D6A0"),
@@ -30,7 +39,7 @@ def _add_moving_averages(fig):
             continue
         fig.add_trace(
             go.Scatter(
-                x=candlestick.x,
+                x=x_values,
                 y=close_prices.rolling(window=window).mean(),
                 mode="lines",
                 name=label,
@@ -118,7 +127,7 @@ def render_chart_queue(session_id: str, message_content: str = None):
                         )
                     ]
                 )
-                _add_moving_averages(fig)
+                _add_moving_averages(fig, close_prices)
 
                 fig.update_layout(
                     xaxis_rangeslider_visible=False,
