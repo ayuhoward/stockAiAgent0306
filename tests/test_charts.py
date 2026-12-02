@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 import pandas as pd
+import plotly.graph_objects as go
 
 from stock_tools import charts
 
@@ -41,6 +42,33 @@ class RenderChartQueueTests(unittest.TestCase):
         self.assertEqual(
             [trace.y[-1] for trace in figure.data[1:]],
             [68.0, 65.5, 60.5, 40.5],
+        )
+        self.assertTrue(figure.layout.showlegend)
+        self.assertEqual(figure.layout.legend.orientation, "h")
+
+    @patch("stock_tools.charts.st")
+    def test_restores_legacy_chart_with_moving_averages(self, mock_streamlit):
+        dates = pd.date_range("2026-01-01", periods=70)
+        prices = pd.Series(range(1, 71), index=dates, dtype=float)
+        legacy_figure = go.Figure(
+            data=[
+                go.Candlestick(
+                    x=dates,
+                    open=prices,
+                    high=prices,
+                    low=prices,
+                    close=prices,
+                    name="2330.TW",
+                )
+            ]
+        )
+
+        charts.render_saved_chart(legacy_figure.to_json())
+
+        restored_figure = mock_streamlit.plotly_chart.call_args.args[0]
+        self.assertEqual(
+            [trace.name for trace in restored_figure.data],
+            ["2330.TW", "5 日線", "10 日線", "月線", "季線"],
         )
 
 

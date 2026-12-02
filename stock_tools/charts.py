@@ -2,11 +2,46 @@ import json
 
 import plotly.graph_objects as go
 import plotly.io as pio
+import pandas as pd
 import streamlit as st
 import yfinance as yf
 
 from stock_tools.chat_history import save_chat_message
 from stock_tools.common import normalize_symbol
+
+
+def _add_moving_averages(fig):
+    candlestick = next(
+        (trace for trace in fig.data if isinstance(trace, go.Candlestick)), None
+    )
+    if candlestick is None:
+        return
+
+    close_prices = pd.to_numeric(pd.Series(candlestick.close), errors="coerce")
+    moving_averages = (
+        (5, "5 日線", "#FFD166"),
+        (10, "10 日線", "#06D6A0"),
+        (20, "月線", "#118AB2"),
+        (60, "季線", "#EF476F"),
+    )
+    existing_names = {trace.name for trace in fig.data}
+    for window, label, color in moving_averages:
+        if label in existing_names:
+            continue
+        fig.add_trace(
+            go.Scatter(
+                x=candlestick.x,
+                y=close_prices.rolling(window=window).mean(),
+                mode="lines",
+                name=label,
+                line=dict(color=color, width=1.5),
+            )
+        )
+
+    fig.update_layout(
+        showlegend=True,
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+    )
 
 
 def show_stock_chart(symbol: str, period: str = "6mo") -> dict:
@@ -39,9 +74,11 @@ def render_saved_chart(chart_json: str):
         if isinstance(parsed_json, list):
             for chart in parsed_json:
                 fig = pio.from_json(chart)
+                _add_moving_averages(fig)
                 st.plotly_chart(fig, width="stretch", alt="股票 K 線圖")
         else:
             fig = pio.from_json(chart_json)
+            _add_moving_averages(fig)
             st.plotly_chart(fig, width="stretch", alt="股票 K 線圖")
     except Exception:
         st.error("圖表還原失敗")
@@ -81,27 +118,12 @@ def render_chart_queue(session_id: str, message_content: str = None):
                         )
                     ]
                 )
-
-                moving_averages = (
-                    (5, "5 日線"),
-                    (10, "10 日線"),
-                    (20, "月線"),
-                    (60, "季線"),
-                )
-                for window, label in moving_averages:
-                    fig.add_trace(
-                        go.Scatter(
-                            x=df.index,
-                            y=close_prices.rolling(window=window).mean(),
-                            mode="lines",
-                            name=label,
-                        )
-                    )
+                _add_moving_averages(fig)
 
                 fig.update_layout(
                     xaxis_rangeslider_visible=False,
                     template="plotly_dark",
-                    margin=dict(l=20, r=20, t=20, b=20),
+                    margin=dict(l=20, r=20, t=60, b=20),
                     height=500,
                 )
                 st.plotly_chart(fig, width="stretch", alt=f"{chart_symbol} K 線與均線圖")
